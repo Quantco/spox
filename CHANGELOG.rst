@@ -14,6 +14,10 @@ Change log
 
 - Functions created with ``to_function`` now default to domain version 1 instead of 0. ONNX Runtime 1.31 rejects function opset imports with version 0.
 
+**New feature**
+
+- The ``onnxruntime`` value propagation backend now supports ``ml_dtypes`` tensor types such as ``bfloat16`` and the ``float8`` variants.
+
 
 0.18.2 (2026-10-20)
 -------------------
