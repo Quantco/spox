@@ -145,17 +145,33 @@ def _run_reference_implementation(
     return output_feed
 
 
+# Tensor element types that cannot be evaluated via ``IOBinding``: strings are
+# not plain buffers, and sub-byte types are bit-packed by ONNX Runtime but
+# stored one element per byte by ``ml_dtypes``.
+_NON_IOBINDING_ELEM_TYPES = frozenset(
+    {
+        onnx.TensorProto.STRING,
+        onnx.TensorProto.INT4,
+        onnx.TensorProto.UINT4,
+        onnx.TensorProto.INT2,
+        onnx.TensorProto.UINT2,
+        onnx.TensorProto.FLOAT4E2M1,
+        onnx.TensorProto.FLOAT6E2M3,
+        onnx.TensorProto.FLOAT6E3M2,
+    }
+)
+
+
 def _graph_is_iobinding_compatible(graph: onnx.GraphProto) -> bool:
     """Whether the graph's signature can be evaluated via ONNX Runtime's ``IOBinding``.
 
-    ``IOBinding`` only supports plain, non-string tensors. Signatures with
-    sequences, optionals, maps, or string tensors use the plain ``run``
-    interface instead.
+    ``IOBinding`` only supports plain tensors of byte-sized, non-string element
+    types. Other signatures use the plain ``run`` interface instead.
     """
     for info in list(graph.input) + list(graph.output):
         if not info.type.HasField("tensor_type"):
             return False
-        if info.type.tensor_type.elem_type == onnx.TensorProto.STRING:
+        if info.type.tensor_type.elem_type in _NON_IOBINDING_ELEM_TYPES:
             return False
     return True
 

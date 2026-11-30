@@ -16,7 +16,12 @@ Change log
 
 **New feature**
 
-- The ``onnxruntime`` value propagation backend now supports ``ml_dtypes`` tensor types such as ``bfloat16`` and the ``float8`` variants.
+- The ``onnxruntime`` value propagation backend now supports ``ml_dtypes`` tensor types such as ``bfloat16`` and the ``float8`` variants. Sub-byte types such as ``int4`` remain unsupported by this backend.
+
+**Dependency changes**
+
+- Spox now requires Python 3.11 or later and ``onnx>=1.23``.
+- The ``onnxruntime`` value propagation backend now requires ``onnxruntime>=1.26``.
 
 
 0.18.2 (2026-10-20)

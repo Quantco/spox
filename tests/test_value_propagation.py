@@ -107,9 +107,11 @@ def test_dtypes(dtype, backend):
         ml_dtypes.int4,
         ml_dtypes.uint4,
     ):
-        # onnxruntime has no kernel for these sub-byte types (e.g. Reshape),
-        # so value propagation cannot evaluate the singleton model.
-        pytest.xfail(reason="onnxruntime has no kernel for int4/uint4 tensors")
+        # Sub-byte types are not supported by the onnxruntime value
+        # propagation backend.
+        pytest.xfail(
+            reason="onnxruntime value propagation does not support sub-byte types"
+        )
 
     arr = np.asarray([1], dtype=dtype)
     # Reshape is defined for all data types
