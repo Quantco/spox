@@ -116,6 +116,21 @@ def test_build_drop_unused_arguments():
 
 
 @pytest.mark.parametrize("drop_unused", [True, False])
+def test_build_input_order_follows_inputs(drop_unused):
+    names = ["e", "b", "g", "a", "h", "c", "f", "d"]
+    inputs = {name: argument(Tensor(float, ())) for name in names}
+    # Use the arguments in an order unrelated to `names`.
+    used = [inputs[name] for name in sorted(names)]
+    out = used[0]
+    for var in used[1:]:
+        out = op.add(out, var)
+
+    model_proto = build(inputs, {"out": out}, drop_unused_inputs=drop_unused)
+
+    assert [inp.name for inp in model_proto.graph.input] == names
+
+
+@pytest.mark.parametrize("drop_unused", [True, False])
 def test_raise_missing_input(drop_unused):
     a = argument(Tensor(float, ()))
     b = argument(Tensor(float, ()))

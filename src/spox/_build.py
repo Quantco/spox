@@ -10,6 +10,7 @@ from typing import (
     TYPE_CHECKING,
     Any,
     Generic,
+    TypeAlias,
     TypeVar,
 )
 
@@ -28,6 +29,9 @@ if TYPE_CHECKING:
     from ._graph import Graph
 
 T = TypeVar("T")
+
+# An insertion-ordered set, implemented as a dict whose values are never read.
+_VarInfoSet: TypeAlias = dict[_VarInfo, None]
 
 
 class Cached(Generic[T]):
@@ -169,8 +173,8 @@ class Builder:
     results_of: dict[Graph, tuple[_VarInfo, ...]]
     source_of: dict[Graph, Node]
     # Arguments found by traversal
-    all_arguments_in: dict[Graph, set[_VarInfo]]
-    claimed_arguments_in: dict[Graph, set[_VarInfo]]
+    all_arguments_in: dict[Graph, _VarInfoSet]
+    claimed_arguments_in: dict[Graph, _VarInfoSet]
     # Scopes
     scope_tree: ScopeTree
     scope_own: dict[Graph, list[Node]]
@@ -219,7 +223,7 @@ class Builder:
                 var._rename(key)
         return vars
 
-    def discover(self, graph: Graph) -> tuple[set[_VarInfo], set[_VarInfo]]:
+    def discover(self, graph: Graph) -> tuple[_VarInfoSet, _VarInfoSet]:
         """
         Run the discovery step of the build process. Resolves arguments and results for the involved graphs.
         Finds the topological ordering between (sub)graphs and sets their owners (nodes of which they are attributes).
@@ -252,19 +256,18 @@ class Builder:
 
         # Resolving arguments is a bit more complicated and requires a traversal to find all & claimed arguments.
         # To avoid too many dictionary accesses, we create aliases for the relevant sets.
-        all_arguments = self.all_arguments_in[graph] = set()
-        claimed_arguments = self.claimed_arguments_in[graph] = set()
+        all_arguments = self.all_arguments_in[graph] = {}
+        claimed_arguments = self.claimed_arguments_in[graph] = {}
         used_arguments = set()
 
         def collect_arguments(nd: Node) -> None:
-            nonlocal all_arguments, claimed_arguments, used_arguments
             if isinstance(nd, Argument):
-                all_arguments.add(nd.outputs.arg)
+                all_arguments[nd.outputs.arg] = None
                 used_arguments.add(nd.outputs.arg)
             for subgraph in nd.subgraphs:
                 all_arguments_sub, claimed_arguments_sub = self.discover(subgraph)
-                all_arguments |= all_arguments_sub
-                claimed_arguments |= claimed_arguments_sub
+                all_arguments.update(all_arguments_sub)
+                claimed_arguments.update(claimed_arguments_sub)
                 if subgraph not in self.scope_tree.subgraph_owner:
                     self.scope_tree.subgraph_owner[subgraph] = nd
                 if self.scope_tree.subgraph_owner[subgraph] != nd:
@@ -287,26 +290,28 @@ class Builder:
         # Now we resolve which arguments we should get.
         if graph.requested_arguments is None:
             # If there's no request, we take all arguments found anywhere in this graph
-            self.arguments_of[graph] = tuple(all_arguments - claimed_arguments)
+            self.arguments_of[graph] = tuple(
+                arg for arg in all_arguments if arg not in claimed_arguments
+            )
         else:
             # If there is a request, we may not have found it by traversal if an argument was unused.
-            all_arguments |= set(unwrap_vars(graph.requested_arguments))
+            all_arguments.update(dict.fromkeys(unwrap_vars(graph.requested_arguments)))
             self.arguments_of[graph] = unwrap_vars(graph.requested_arguments)
 
-        if set(self.arguments_of[graph]) & claimed_arguments:
+        if claimed_arguments.keys() & set(self.arguments_of[graph]):
             raise BuildError(
                 "Some arguments that this graph claims were already claimed. "
                 "Did subgraphs share arguments they requested?"
             )
         # If a claimed argument is used directly in the current graph,
         # a subgraph-local Argument was leaked, which breaks the contract.
-        leaked = claimed_arguments & used_arguments
+        leaked = claimed_arguments.keys() & used_arguments
         if leaked:
             raise BuildError(
                 "Some subgraph-local arguments were leaked to an outer scope. "
                 "Hint: avoid side effects in your subgraph callbacks."
             )
-        claimed_arguments |= set(self.arguments_of[graph])
+        claimed_arguments.update(dict.fromkeys(self.arguments_of[graph]))
 
         return all_arguments, claimed_arguments
 
