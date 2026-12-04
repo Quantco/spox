@@ -34,7 +34,7 @@ jobs:
           - macos-latest
           - windows-latest
         environment:
-          - py310
+          - py311
           - default
           - min-onnxruntime
     steps:

@@ -101,13 +101,15 @@ def test_div():
 def test_dtypes(dtype, backend):
     # Test value propagation on all supported data types across
     # non-trivial operations.
-    # There is an upstream issue for the odd-looking special casing
-    # for float8_e5m2: https://github.com/jax-ml/ml_dtypes/issues/216
-    if backend == spox._future.ValuePropBackend.ONNXRUNTIME and (
-        dtype.kind == "V" or dtype == ml_dtypes.float8_e5m2
+    if backend == spox._future.ValuePropBackend.ONNXRUNTIME and dtype in (
+        ml_dtypes.int4,
+        ml_dtypes.uint4,
     ):
-        # onnxruntime does not properly support ml_dtypes in the models' signature
-        pytest.xfail(reason="onnxruntime does not support ml_dtypes in model signature")
+        # Sub-byte types are not supported by the onnxruntime value
+        # propagation backend.
+        pytest.xfail(
+            reason="onnxruntime value propagation does not support sub-byte types"
+        )
 
     arr = np.asarray([1], dtype=dtype)
     # Reshape is defined for all data types
