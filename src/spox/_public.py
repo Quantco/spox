@@ -87,7 +87,8 @@ def build(
         If ``False``, only inputs that are needed for the computation
         of the ``outputs`` will appear as inputs of the returned
         ``ModelProto``. Otherwise, all inputs are required by the
-        returned object (default).
+        returned object (default). In either case, the model inputs
+        follow the order of ``inputs``.
 
     Returns
     -------
@@ -143,6 +144,12 @@ def build(
     # Validate that no further inputs were required.
     if any(inp.name not in inputs for inp in model_proto.graph.input):
         raise KeyError("Model requires additional inputs not provided in 'inputs'.")
+
+    if drop_unused_inputs:
+        position = {name: i for i, name in enumerate(inputs)}
+        ordered = sorted(model_proto.graph.input, key=lambda inp: position[inp.name])
+        del model_proto.graph.input[:]
+        model_proto.graph.input.extend(ordered)
 
     return model_proto
 
