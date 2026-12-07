@@ -7,13 +7,22 @@
 Change log
 ==========
 
-0.18.3 (2026-12-07)
+0.19.0 (2026-12-07)
 -------------------
 
-**Bug fix**
+**Bug fixes**
 
 - Functions created with ``to_function`` now default to domain version 1 instead of 0. ONNX Runtime 1.31 rejects function opset imports with version 0.
 - :func:`spox.build` with ``drop_unused_inputs=True`` now orders the model inputs as in ``inputs``. Previously, the order was arbitrary and could change between otherwise identical builds.
+
+**New feature**
+
+- The ``onnxruntime`` value propagation backend now supports ``ml_dtypes`` tensor types such as ``bfloat16`` and the ``float8`` variants. Sub-byte types such as ``int4`` remain unsupported by this backend.
+
+**Dependency changes**
+
+- Spox now requires Python 3.11 or later and ``onnx>=1.23``.
+- The ``onnxruntime`` value propagation backend now requires ``onnxruntime>=1.26``.
 
 
 0.18.2 (2026-10-20)
