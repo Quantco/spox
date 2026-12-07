@@ -44,7 +44,7 @@ numpydoc = "*"
 build-docs = "cd docs && make html"
 
 [feature.onnx-conda.dependencies]
-onnx = "*"
+onnx = ">=1.22"
 
 [feature.opset-generation.dependencies]
 pandoc = "*"
