@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING
 
 from spox._standard import InferenceError
-from spox._type_system import Optional, Sequence, Tensor, Type
+from spox._type_system import Optional, Tensor, Type
+from spox._type_system import Sequence as SpoxSequence
 
 if TYPE_CHECKING:
     from spox._var import Var
@@ -52,12 +54,12 @@ def loop_erase_shape_info(typ: Type) -> Type:
     """Erases the shape information for a type, that can exists as a state variable in a Loop"""
     if isinstance(typ, Tensor):
         return Tensor(typ.dtype, None)
-    elif isinstance(typ, Sequence):
+    elif isinstance(typ, SpoxSequence):
         if not isinstance(typ.elem_type, Tensor):
             raise InferenceError(
                 f"Type {typ} not allowed for state variables in Loop operator, sequence element can only be a tensor"
             )
-        return Sequence(loop_erase_shape_info(typ.elem_type))
+        return SpoxSequence(loop_erase_shape_info(typ.elem_type))
     elif isinstance(typ, Optional):
         if isinstance(typ.elem_type, Optional):
             raise InferenceError(
@@ -67,3 +69,49 @@ def loop_erase_shape_info(typ: Type) -> Type:
     raise InferenceError(
         f"Type {typ} not allowed for state variables in Loop operator."
     )
+
+
+def scan_body_argument_types(
+    initial_state_and_scan_inputs: Sequence[Var],
+    num_scan_inputs: int,
+    scan_input_axes: Iterable[int] | None,
+) -> list[Tensor]:
+    """Input types of the body graph of a Scan node.
+
+    Parameters
+    ----------
+    initial_state_and_scan_inputs
+        Initial values of the N state variables followed by the M scan inputs.
+    num_scan_inputs
+        Number of scan inputs M.
+    scan_input_axes
+        Scanned axis of each scan input. Negative axes count from the back.
+        Defaults to axis 0 for every scan input.
+
+    Returns
+    -------
+    list[Tensor]
+        One type per entry of ``initial_state_and_scan_inputs``, in the
+        same order: the type of each state variable unchanged, and the type
+        of each scan input with its scanned axis removed.
+    """
+    num_states = len(initial_state_and_scan_inputs) - num_scan_inputs
+    states = initial_state_and_scan_inputs[:num_states]
+    scan_inputs = initial_state_and_scan_inputs[num_states:]
+    axes = [0] * num_scan_inputs if scan_input_axes is None else list(scan_input_axes)
+    if len(axes) != num_scan_inputs:
+        raise InferenceError(
+            f"number of 'scan_input_axes' (`{len(axes)}`) does not match "
+            f"'num_scan_inputs' (`{num_scan_inputs}`)"
+        )
+
+    arg_types = [var.unwrap_tensor() for var in states]
+    for var, axis in zip(scan_inputs, axes):
+        typ = var.unwrap_tensor()
+        shape = typ.shape
+        if shape is not None:
+            dims = list(shape)
+            del dims[axis]
+            shape = tuple(dims)
+        arg_types.append(Tensor(typ.dtype, shape))
+    return arg_types

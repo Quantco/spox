@@ -7,6 +7,14 @@
 Change log
 ==========
 
+0.19.1 (unreleased)
+-------------------
+
+**Bug fix**
+
+- :func:`spox.opset.ai.onnx.v17.scan` (and the ``scan`` of all other opset versions that define it) now types the arguments of the ``body`` subgraph correctly. Previously, state variables were typed as scan input elements and vice versa, and ``scan_input_axes`` was ignored.
+
+
 0.19.0 (2026-12-07)
 -------------------
 
