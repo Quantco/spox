@@ -96,6 +96,12 @@ def scan_body_argument_types(
         of each scan input with its scanned axis removed.
     """
     num_states = len(initial_state_and_scan_inputs) - num_scan_inputs
+    if num_states < 0:
+        raise InferenceError(
+            f"number of given 'initial_state_and_scan_inputs' "
+            f"(`{len(initial_state_and_scan_inputs)}`) is less than "
+            f"'num_scan_inputs' (`{num_scan_inputs}`)"
+        )
     states = initial_state_and_scan_inputs[:num_states]
     scan_inputs = initial_state_and_scan_inputs[num_states:]
     axes = [0] * num_scan_inputs if scan_input_axes is None else list(scan_input_axes)
@@ -110,6 +116,12 @@ def scan_body_argument_types(
         typ = var.unwrap_tensor()
         shape = typ.shape
         if shape is not None:
+            rank = len(shape)
+            if not -rank <= axis < rank:
+                raise InferenceError(
+                    f"'scan_input_axes' entry `{axis}` is out of range for "
+                    f"scan input of rank `{rank}`"
+                )
             dims = list(shape)
             del dims[axis]
             shape = tuple(dims)

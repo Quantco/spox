@@ -325,15 +325,30 @@ def test_scan_with_state_variable(onnx_helper, shapes, scan_input_axes):
         onnx_helper.assert_close(outputs[f"y{i}"], np.moveaxis(x, axis, 0))
 
 
-def test_scan_input_axes_length_mismatch():
+@pytest.mark.parametrize(
+    ("num_scan_inputs", "scan_input_axes", "match"),
+    [
+        (1, [0, 0], "number of 'scan_input_axes'"),
+        (3, None, "less than 'num_scan_inputs'"),
+        (1, [2], "out of range"),
+        (1, [-3], "out of range"),
+    ],
+    ids=[
+        "axes-length-mismatch",
+        "num-scan-inputs-exceeds-inputs",
+        "axis-too-large",
+        "axis-too-small",
+    ],
+)
+def test_scan_invalid_arguments(num_scan_inputs, scan_input_axes, match):
     state = initializer(np.zeros((2,), np.float32))
     (x,) = arguments(x=Tensor(np.float32, (3, 2)))
-    with pytest.raises(InferenceError, match="scan_input_axes"):
+    with pytest.raises(InferenceError, match=match):
         op.scan(
             [state, x],
-            body=lambda s, e: (s, e),
-            num_scan_inputs=1,
-            scan_input_axes=[0, 0],
+            body=lambda *args: args,
+            num_scan_inputs=num_scan_inputs,
+            scan_input_axes=scan_input_axes,
         )
 
 
