@@ -8,7 +8,7 @@ import pytest
 
 import spox.opset.ai.onnx.v17 as op
 from spox import Var
-from spox._exceptions import BuildError
+from spox._exceptions import BuildError, InferenceError
 from spox._future import initializer
 from spox._graph import arguments, results
 from spox._type_system import Sequence, Tensor
@@ -280,6 +280,76 @@ def test_scan_for_product(onnx_helper):
         ),
         np.array(1 * 2 * 3 * 4 * 5, np.int32),
     )
+
+
+@pytest.mark.parametrize(
+    ("shapes", "scan_input_axes"),
+    [
+        ([(3, 2)], None),
+        ([(2, 3)], [1]),
+        ([(2, 3)], [-1]),
+        ([(2, 3), (2, 4)], [0, 0]),
+        ([(2, 5), (4, 2)], [0, 1]),
+    ],
+    ids=["default-axis", "axis-1", "negative-axis", "multiple-inputs", "mixed-axes"],
+)
+def test_scan_with_state_variable(onnx_helper, shapes, scan_input_axes):
+    # The state accumulates the elements of the first scan input.
+    axes = [0] * len(shapes) if scan_input_axes is None else scan_input_axes
+    elem_shapes = [tuple(np.delete(shape, axis)) for shape, axis in zip(shapes, axes)]
+    x_vals = {
+        f"x{i}": np.arange(np.prod(shape), dtype=np.float32).reshape(shape)
+        for i, shape in enumerate(shapes)
+    }
+    xs = arguments(**{name: Tensor(np.float32, x.shape) for name, x in x_vals.items()})
+    state = initializer(np.zeros(elem_shapes[0], np.float32))
+
+    def body(s: Var, *elems: Var) -> tuple[Var, ...]:
+        assert s.unwrap_tensor().shape == elem_shapes[0]
+        assert [e.unwrap_tensor().shape for e in elems] == elem_shapes
+        return (op.add(s, elems[0]), *elems)
+
+    final_state, *ys = op.scan(
+        [state, *xs],
+        body=body,
+        num_scan_inputs=len(shapes),
+        scan_input_axes=scan_input_axes,
+    )
+
+    outputs = onnx_helper.run(
+        results(final_state=final_state, **{f"y{i}": y for i, y in enumerate(ys)}),
+        **x_vals,
+    )
+    onnx_helper.assert_close(outputs["final_state"], x_vals["x0"].sum(axis=axes[0]))
+    for i, (x, axis) in enumerate(zip(x_vals.values(), axes)):
+        onnx_helper.assert_close(outputs[f"y{i}"], np.moveaxis(x, axis, 0))
+
+
+@pytest.mark.parametrize(
+    ("num_scan_inputs", "scan_input_axes", "match"),
+    [
+        (1, [0, 0], "number of 'scan_input_axes'"),
+        (3, None, "less than 'num_scan_inputs'"),
+        (1, [2], "out of range"),
+        (1, [-3], "out of range"),
+    ],
+    ids=[
+        "axes-length-mismatch",
+        "num-scan-inputs-exceeds-inputs",
+        "axis-too-large",
+        "axis-too-small",
+    ],
+)
+def test_scan_invalid_arguments(num_scan_inputs, scan_input_axes, match):
+    state = initializer(np.zeros((2,), np.float32))
+    (x,) = arguments(x=Tensor(np.float32, (3, 2)))
+    with pytest.raises(InferenceError, match=match):
+        op.scan(
+            [state, x],
+            body=lambda *args: args,
+            num_scan_inputs=num_scan_inputs,
+            scan_input_axes=scan_input_axes,
+        )
 
 
 def test_sequence_map_for_zip_mul(onnx_helper):

@@ -64,6 +64,9 @@ ATTRIBUTE_PROTO_TO_MEMBER_TYPE = {
     onnx.AttributeProto.TYPE_PROTOS: "AttrTypes",
 }
 
+# Solution snippets are used in the jinja template within the body of
+# the constructor functions. Parameters of the constructor functions
+# are in scope.
 IF16_OUT_VARIADIC_SOLUTION = "len(_else_branch_subgraph.requested_results)"
 LOOP16_OUT_VARIADIC_SOLUTION = "len(_body_subgraph.requested_results) - 1"
 SCAN16_OUT_VARIADIC_SOLUTION = "len(_body_subgraph.requested_results)"
@@ -76,11 +79,8 @@ LOOP16_SUBGRAPH_SOLUTION = {
     "+ [var.unwrap_type() for var in v_initial]"
 }
 SCAN16_SUBGRAPH_SOLUTION = {
-    "body": "[Tensor(var.unwrap_tensor().dtype, "
-    "   (lambda x: x[1:] if x is not None else None)(var.unwrap_tensor().shape)) "
-    "for var in initial_state_and_scan_inputs[:num_scan_inputs]] + "
-    "[Tensor(var.unwrap_tensor().dtype) "
-    "for var in initial_state_and_scan_inputs[num_scan_inputs:]]"
+    "body": "scan_body_argument_types("
+    "initial_state_and_scan_inputs, num_scan_inputs, scan_input_axes)"
 }
 SEQUENCEMAP17_SUBGRAPH_SOLUTION = {
     "body": "[typing_cast(SpoxSequence, input_sequence.unwrap_type()).elem_type] + "

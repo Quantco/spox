@@ -26,7 +26,10 @@ from spox._fields import BaseAttributes, BaseInputs, BaseOutputs
 from spox._graph import Graph, subgraph
 from spox._node import OpType
 from spox._standard import StandardNode
-from spox._type_inference_utils import loop_erase_shape_info
+from spox._type_inference_utils import (
+    loop_erase_shape_info,
+    scan_body_argument_types,
+)
 from spox._type_system import Tensor, Type
 from spox._value_prop import PropDict
 from spox._var import (
@@ -2824,17 +2827,9 @@ def scan(
      - V: `tensor(bfloat16)`, `tensor(bool)`, `tensor(complex128)`, `tensor(complex64)`, `tensor(double)`, `tensor(float)`, `tensor(float16)`, `tensor(float4e2m1)`, `tensor(float8e4m3fn)`, `tensor(float8e4m3fnuz)`, `tensor(float8e5m2)`, `tensor(float8e5m2fnuz)`, `tensor(int16)`, `tensor(int32)`, `tensor(int4)`, `tensor(int64)`, `tensor(int8)`, `tensor(string)`, `tensor(uint16)`, `tensor(uint32)`, `tensor(uint4)`, `tensor(uint64)`, `tensor(uint8)`
     """
     _body_subgraph: Graph = subgraph(
-        [
-            Tensor(
-                var.unwrap_tensor().dtype,
-                (lambda x: x[1:] if x is not None else None)(var.unwrap_tensor().shape),
-            )
-            for var in initial_state_and_scan_inputs[:num_scan_inputs]
-        ]
-        + [
-            Tensor(var.unwrap_tensor().dtype)
-            for var in initial_state_and_scan_inputs[num_scan_inputs:]
-        ],
+        scan_body_argument_types(
+            initial_state_and_scan_inputs, num_scan_inputs, scan_input_axes
+        ),
         body,
     )
     input_prop_values = create_prop_dict(
